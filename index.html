@@ -57,7 +57,7 @@
   <div class="legal">Strafwerk B.V. · KvK 95673121 · Zuidwolde</div>
 </footer>
 
-<div class="hint" id="hint">roer maar door het krijt</div>
+<div class="hint" id="hint">sleep door het krijt · klik voor een nieuwe regel</div>
 <form class="own" id="own" autocomplete="off">
   <input id="ownIn" maxlength="64" placeholder="of schrijf je eigen strafregel…" enterkeyhint="done" aria-label="Schrijf je eigen strafregel en druk op Enter" spellcheck="false">
 </form>
@@ -73,6 +73,9 @@ const SENTENCES = [
   'Ik zal AI niet mijn strafwerk laten maken.',
   'Ik zal mensen niet met open mond laten staan.',
   'Ik zal de wereld niet uitspelen.',
+  'Ik zal de werkelijkheid geen extra level geven.',
+  'Ik zal niet op herstart drukken. Bij niemand.',
+  'Ik zal de eindbaas niet om advies vragen.',
   'Ik zal de lijntjes niet zelf tekenen.',
   'Ik zal het niet mooier maken dan gevraagd.',
   'Ik zal geen dingen bedenken die nog niet bestaan.',
@@ -165,10 +168,10 @@ function tickWriting(t) {
 }
 
 // Board full (or double-click): the sponge sweeps it, then the next sentence.
-function wipe(t, next) {
+function wipe(t, next, quick) {
   if (t < wipeUntil && !next) return;
   wipeAt = Infinity;
-  wipeUntil = t + 2400;
+  wipeUntil = t + (quick || next ? 1100 : 2400);
   sponge = { start: t, dir: Math.random() < .5 ? 1 : -1 };
   tctx.clearRect(0, 0, txt.width, txt.height);
   textDirty = true;
@@ -402,13 +405,21 @@ function onMove(e) {
   const a = canvas.width / canvas.height;
   const force = ptr.down ? 9000 : 5000;
   splat(x, y, dx * force * Math.max(a, 1), dy * force * Math.max(1 / a, 1), chalkColor(ptr.down ? .5 : .2), ptr.down ? .004 : .0018);
-  hintEl.classList.add('gone');
 }
 canvas.addEventListener('pointermove', onMove);
-canvas.addEventListener('pointerdown', e => { ptr.down = true; ptr.init = false; onMove(e); });
+setTimeout(() => hintEl.classList.add('gone'), 10000);
+// a short tap/click without dragging = new sentence; dragging = stirring
+let tap = null;
+canvas.addEventListener('pointerdown', e => { ptr.down = true; ptr.init = false; tap = { x: e.clientX, y: e.clientY, t: performance.now() }; onMove(e); });
 canvas.addEventListener('pointerleave', () => ptr.init = false);
-addEventListener('pointerup', () => ptr.down = false);
-canvas.addEventListener('dblclick', () => wipe(performance.now()));
+addEventListener('pointerup', e => {
+  ptr.down = false;
+  if (tap && e.target === canvas && performance.now() - tap.t < 300 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8) {
+    hintEl.classList.add('gone');
+    wipe(performance.now(), null, true);
+  }
+  tap = null;
+});
 
 // ---------- your own line ----------
 const own = document.getElementById('own'), ownIn = document.getElementById('ownIn');
