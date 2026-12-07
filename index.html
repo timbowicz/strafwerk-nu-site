@@ -61,12 +61,35 @@
 // ---------- strafregels ----------
 const SENTENCES = [
   'Ik zal niet alles automatiseren.',
-  'Ik zal geen shaders schrijven tijdens de les.',
   'Ik zal het schoolbord niet laten vloeien.',
   'Ik zal de AI niet mijn strafwerk laten maken.',
   'Ik zal niet sinds 2002 creatief zijn.',
+  'Ik zal mensen niet met open mond laten staan.',
+  'Ik zal de klas niet in virtual reality zetten.',
+  'Ik zal geen spelletje maken van de les.',
+  'Ik zal niet bij elke opdracht "wat als…" roepen.',
+  'Ik zal de juf niet blijven verbazen.',
+  'Ik zal geen hologram van de directeur maken.',
+  'Ik zal niet buiten de lijntjes kleuren.',
+  'Ik zal mijn huiswerk niet laten praten.',
+  'Ik zal geen robot naar de ouderavond sturen.',
+  'Ik zal het niet mooier maken dan gevraagd.',
+  'Ik zal de schoolbel geen eigen melodie geven.',
+  'Ik zal geen dingen bedenken die nog niet bestaan.',
+  'Ik zal het digibord niet slimmer maken dan de meester.',
+  'Ik zal in de pauze geen vuurwerk programmeren.',
+  'Ik zal niet vragen hoe het nóg leuker kan.',
+  'Ik zal geen vlinders uit het schoolbord laten vliegen.',
+  'Ik zal niet dagdromen over de toekomst.',
+  'Ik zal de spreekbeurt geen wereldtournee maken.',
   'Ik zal de Navier-Stokes-vergelijkingen met rust laten.',
+  'Ik zal niet aan de knoppen zitten. Ook niet aan die ene.',
 ];
+// a different sentence on every visit, then the rest without repeats
+for (let i = SENTENCES.length - 1; i > 0; i--) {
+  const j = Math.floor(Math.random() * (i + 1));
+  [SENTENCES[i], SENTENCES[j]] = [SENTENCES[j], SENTENCES[i]];
+}
 const LINES_TOTAL = 100;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
