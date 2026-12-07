@@ -27,7 +27,7 @@
   nav { display: flex; gap: clamp(12px, 2vw, 24px); }
   .count { font: 500 22px/1 Caveat, cursive; color: var(--dim); font-variant-numeric: tabular-nums; }
   .legal { color: var(--dim); font-size: 12px; }
-  .hint { position: fixed; left: 50%; bottom: 24%; transform: translateX(-50%); font: 500 26px/1 Caveat, cursive;
+  .hint { position: fixed; left: 50%; bottom: calc(clamp(58px, 9vh, 96px) + 52px); transform: translateX(-50%); font: 500 26px/1 Caveat, cursive;
           color: var(--dim); pointer-events: none; transition: opacity 1.2s; white-space: nowrap; }
   .hint.gone { opacity: 0; }
   .own { position: fixed; left: 50%; bottom: clamp(58px, 9vh, 96px); transform: translateX(-50%); }
@@ -37,7 +37,7 @@
   .own input::placeholder { color: rgba(233,235,226,.35); }
   .own input:focus { outline: none; border-color: rgba(233,235,226,.6); }
   noscript p, .fallback { position: fixed; inset: 0; display: grid; place-items: center; font: 500 32px Caveat, cursive; padding: 24px; text-align: center; }
-  @media (max-width: 560px) { .legal { display: none; } .mark span { display: none; } }
+  @media (max-width: 560px) { .legal { display: none; } .mark span { display: none; } .hint { font-size: 21px; } .own input { font-size: 22px; } }
 </style>
 </head>
 <body>
@@ -111,50 +111,78 @@ const tctx = txt.getContext('2d');
 let sentence = 0, line = 0, chars = 0, lineCount = 0, lh = 0, layout = [];
 let textDirty = true, written = 0, nextCharAt = 0, wipeUntil = 0, wipeAt = Infinity, sponge = null;
 
+let floorPx = 0, parts = [''], fontPx = 10, rowH = 0, groupH = 0;
+const FONT = px => `500 ${Math.round(px)}px Caveat, "Comic Sans MS", cursive`;
+
 function setupText() {
   const w = Math.min(2048, Math.round(innerWidth * Math.min(devicePixelRatio, 2)));
   const h = Math.round(w * innerHeight / innerWidth);
   txt.width = w; txt.height = h;
   lh = h / (innerWidth < 700 ? 16 : 13);
-  lineCount = Math.max(4, Math.floor((h - lh * 2.6) / lh));
-  layout = Array.from({ length: lineCount }, () => ({}));
+  // stop writing above the hint and the input field
+  const own = document.getElementById('own');
+  const floorCss = Math.min(own ? own.getBoundingClientRect().top : innerHeight, hintEl.isConnected ? hintEl.getBoundingClientRect().top : innerHeight) - 16;
+  floorPx = floorCss / innerHeight * h;
+  layout = Array.from({ length: 64 }, () => ({}));
   shuffleLayout();
-  if (line >= lineCount) line = lineCount - 1;
-  redrawText(reduced);
+  layoutSentence();
+  redrawText(false);
 }
 function shuffleLayout() {
   layout.forEach(L => { L.dx = rand(-.012, .012) * txt.width; L.rot = rand(-.006, .006); L.dy = rand(-.06, .06) * lh; });
+}
+function boardX() { const x0 = txt.width * (innerWidth < 700 ? .06 : .09); return [x0, txt.width - x0 * 2]; }
+
+// Fit the current sentence: one big line, or on narrow screens two lines when one would get too small.
+function layoutSentence() {
+  const s = SENTENCES[sentence];
+  const [, maxW] = boardX();
+  tctx.font = FONT(100);
+  const fit = str => 100 * maxW * .9 / tctx.measureText(str).width;
+  parts = [s];
+  if (fit(s) < lh * .6) {
+    let best = -1;
+    for (let i = 0; i < s.length; i++) if (s[i] === ' ' && (best < 0 || Math.abs(i - s.length / 2) < Math.abs(best - s.length / 2))) best = i;
+    if (best > 0) parts = [s.slice(0, best), s.slice(best + 1)];
+  }
+  fontPx = Math.min(lh * .95, ...parts.map(fit));
+  const P = parts.length;
+  rowH = P > 1 ? lh * .8 : lh;
+  groupH = P * rowH + (P > 1 ? lh * .45 : 0);
+  lineCount = Math.max(2, Math.floor((floorPx - lh * 2.1 - (P - 1) * rowH) / groupH) + 1);
+  if (line >= lineCount) line = lineCount - 1;
 }
 
 function redrawText(full) {
   tctx.setTransform(1, 0, 0, 1, 0, 0);
   tctx.clearRect(0, 0, txt.width, txt.height);
-  const s = SENTENCES[sentence];
-  const x0 = txt.width * (innerWidth < 700 ? .06 : .09);
-  const maxW = txt.width - x0 * 2;
-  // big chalk: the sentence spans most of the board, but never taller than a line
-  tctx.font = `500 100px Caveat, "Comic Sans MS", cursive`;
-  const px = Math.min(lh * .95, 100 * maxW * .82 / tctx.measureText(s).width);
-  tctx.font = `500 ${Math.round(px)}px Caveat, "Comic Sans MS", cursive`;
+  const [x0, maxW] = boardX();
+  tctx.font = FONT(fontPx);
   tctx.fillStyle = '#fff';
-  const m = tctx.measureText(s).width;
   const shown = full ? lineCount : Math.min(line + 1, lineCount);
   for (let i = 0; i < shown; i++) {
-    const L = layout[i];
-    const str = (full || i < line) ? s : s.slice(0, chars);
-    tctx.save();
-    tctx.translate(x0 + L.dx, lh * 2.1 + i * lh + L.dy);
-    tctx.rotate(L.rot);
-    if (m > maxW) tctx.scale(maxW / m, 1);
-    tctx.globalAlpha = .9;
-    tctx.fillText(str, 0, 0);
-    tctx.restore();
+    const done = full || i < line;
+    let offset = 0;
+    parts.forEach((part, k) => {
+      const str = done ? part : part.slice(0, Math.max(0, chars - offset));
+      offset += part.length + 1;
+      if (!str) return;
+      const L = layout[(i * parts.length + k) % layout.length];
+      const m = tctx.measureText(part).width;
+      tctx.save();
+      tctx.translate(x0 + L.dx, lh * 2.1 + i * groupH + k * rowH + L.dy);
+      tctx.rotate(L.rot);
+      if (m > maxW) tctx.scale(maxW / m, 1);
+      tctx.globalAlpha = .9;
+      tctx.fillText(str, 0, 0);
+      tctx.restore();
+    });
   }
   textDirty = true;
 }
 
 function tickWriting(t) {
-  if (reduced || t < wipeUntil || t < nextCharAt) return;
+  if (t < wipeUntil || t < nextCharAt) return;
   const s = SENTENCES[sentence];
   chars++;
   nextCharAt = t + rand(28, 70) + (s[chars - 1] === ' ' ? 60 : 0);
@@ -178,6 +206,7 @@ function wipe(t, next, quick) {
   if (next) SENTENCES.splice(sentence + 1, 0, next);
   sentence = (sentence + 1) % SENTENCES.length; line = 0; chars = 0;
   shuffleLayout();
+  layoutSentence();
   nextCharAt = wipeUntil;
 }
 
@@ -407,6 +436,7 @@ function onMove(e) {
   splat(x, y, dx * force * Math.max(a, 1), dy * force * Math.max(1 / a, 1), chalkColor(ptr.down ? .5 : .2), ptr.down ? .004 : .0018);
 }
 canvas.addEventListener('pointermove', onMove);
+if (matchMedia('(pointer: coarse)').matches) hintEl.textContent = 'veeg door het krijt · tik voor een nieuwe regel';
 setTimeout(() => hintEl.classList.add('gone'), 10000);
 // a short tap/click without dragging = new sentence; dragging = stirring
 let tap = null;
@@ -431,7 +461,7 @@ own.addEventListener('submit', e => {
   if (!/[.!?…]$/.test(v)) v += '.';
   ownIn.value = ''; ownIn.blur();
   hintEl.classList.add('gone');
-  if (reduced || !gl) { SENTENCES.splice(sentence + 1, 0, v); sentence++; redrawText(true); return; }
+  if (!gl) { SENTENCES.splice(sentence + 1, 0, v); sentence++; layoutSentence(); redrawText(true); return; }
   wipe(performance.now(), v);
 });
 ownIn.addEventListener('keydown', e => { if (e.key === 'Escape') ownIn.blur(); });
@@ -446,8 +476,7 @@ addEventListener('keydown', e => {
 // ---------- loop ----------
 resize();
 let resizeT; addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(resize, 150); });
-if (document.fonts) document.fonts.ready.then(() => redrawText(reduced));
-if (reduced) countEl.textContent = `regel ${LINES_TOTAL} / ${LINES_TOTAL}`;
+if (document.fonts) document.fonts.ready.then(() => { layoutSentence(); redrawText(false); });
 
 let last = performance.now(), nextAmbient = 1200;
 function frame(t) {
